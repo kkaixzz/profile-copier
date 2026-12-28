@@ -4,7 +4,9 @@ Copy the look of any Discord profile onto your own, and go back whenever you wan
 
 **Only you see it, on your own device.** Your real Discord profile is not changed, and everyone else keeps seeing the real one.
 
-> **New and not yet tried on a real iPhone.** The plugin was written against Distra's source code and passes its tests in a simulated Discord. If something does not work, the plugin settings show a "Problem" row. Please [report it](https://github.com/kkaixzz/profile-copier/issues).
+> **New plugin.** It was written against the source code of Distra and Discord and passes its tests in a simulated Discord. The chat fix in 1.1.1 is not yet confirmed on a real iPhone. If something does not work, look for a "Problem" row or **@username status** in the plugin settings and please [report it](https://github.com/kkaixzz/profile-copier/issues).
+
+[Changelog](CHANGELOG.md)
 
 ## What it can copy
 
@@ -59,19 +61,33 @@ Turning the plugin off or uninstalling it also shows your real profile. If you o
 
 If Custom Username is also on with a name typed in, that name stays until you clear it there.
 
-## Show @username in chat (new in 1.1.0)
+## Show @username in chat
 
-Turn on **Show @username** in the plugin settings to see the username after each name above messages, for example `lool (@zen)`. It is off at first.
+Turn on **Show @username** in the plugin settings to see the username after your name above your messages, for example `lool (@zen)`. It is off at first.
 
-- On your own messages it shows the username you copied. On other people's messages it shows their real one.
-- It follows [Show Tag by Cynosphere](https://github.com/Martinz64/Cynosphere-VendettaPlugins/tree/HEAD/plugins/ShowTag): nothing is added when both names are the same, and older bots get their number, like `Robot#1234`.
+- It shows the username you copied, or your real one if you copied nothing.
+- It is always there on your own messages, also when your name is only an emoji, when both names are the same, and when you have a nickname or a server tag.
+- Chats that are already open change right away.
+- **On other people's messages too** is a second switch, off at first. It shows their real username and follows [Show Tag by Cynosphere](https://github.com/Martinz64/Cynosphere-VendettaPlugins/tree/HEAD/plugins/ShowTag): nothing is added when both names are the same, and older bots get their number, like `Robot#1234`.
 - Only you see it.
+
+### If it does not show
+
+Look at **@username status** in the plugin settings:
+
+| It says | What it means |
+| --- | --- |
+| Working. Last one: ... | The tag is being added. If the chat does not show it, tap **Reload Discord** |
+| Off | Turn on **Show @username** |
+| Drawn by Custom Username | The other plugin adds the tag. Look at the status there |
+| ... none of yours yet | Open a chat with a message of your own |
+| Not working, or Error | Discord changed something. [Report it](https://github.com/kkaixzz/profile-copier/issues) with that text |
 
 ### Together with other plugins
 
-- **[Custom Username](https://github.com/kkaixzz/distra-custom-username):** the names you type there always win. Copied names show only while both fields there are empty. The two are never mixed. The rest of the copied look, such as the picture and banner, still shows. It does not matter which plugin loads first. Both need to be up to date: Profile Copier 1.1.0 and Custom Username 1.2.0.
+- **[Custom Username](https://github.com/kkaixzz/distra-custom-username):** the names you type there always win. Copied names show only while both fields there are empty. The two are never mixed. The rest of the copied look, such as the picture and banner, still shows. It does not matter which plugin loads first. Keep both up to date: Profile Copier 1.1.1 and Custom Username 1.2.1.
 - **One tag:** if the switch is on in both plugins, you still get one tag. To hide it, turn it off in both.
-- **Show Tag:** while the switch here is on, this tag replaces the one from Show Tag, so you don't need both.
+- **Show Tag:** while the switch here is on, this tag replaces the one from Show Tag on your messages, so you never get two.
 
 ## Good to know
 
@@ -98,6 +114,7 @@ This is an unofficial plugin, not affiliated with Discord or Distra. **Modified 
 | --- | --- |
 | [`index.js`](index.js) | The plugin. This is both the readable source and the file Distra installs |
 | [`manifest.json`](manifest.json) | Name, version and the SHA-256 of `index.js`, which Distra uses to notice updates |
+| [`CHANGELOG.md`](CHANGELOG.md) | What changed in each version |
 | [`tests/plugin.test.mjs`](tests/plugin.test.mjs) | Tests in a simulated Discord. Run them with `node --test` |
 | [`tests/chat.test.mjs`](tests/chat.test.mjs) | Tests for @username in chat, alone and next to Custom Username and Show Tag |
 
