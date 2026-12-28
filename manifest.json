@@ -1,0 +1,12 @@
+{
+    "name": "Profile Copier",
+    "description": "Copies the look of any profile onto your own, on your device only. Choose what to copy and reset at any time.",
+    "authors": [
+        {
+            "name": "kkaixzz"
+        }
+    ],
+    "version": "1.0.0",
+    "main": "index.js",
+    "hash": "474d950e325b88dae1c7f28b5eee17a66ccfcfbf7da7287b610a3f0f47013211"
+}
