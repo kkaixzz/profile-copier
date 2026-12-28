@@ -52,6 +52,22 @@
     var userStore = null;
     var lastRequest = 0;
 
+    /** This plugin's place in the shared list, see "One name, one tag". */
+    var member = {
+        title: "Profile Copier",
+        order: 2,
+        names: function () {
+            var username = showing("username");
+            var displayName = showing("displayName");
+            return username || displayName ? {
+                username: username ? look.username : "",
+                discriminator: username ? look.discriminator : "",
+                displayName: displayName ? look.globalName || look.username : ""
+            } : null;
+        },
+        tag: function () { return active && store.showTag === true && messageRows !== null; }
+    };
+
     // ------------------------------------------------------------------
     // Small helpers
 
@@ -233,6 +249,12 @@
     // ------------------------------------------------------------------
     // Copy and reset
 
+    /** The other plugin that sets your names right now, if there is one. */
+    function otherNames() {
+        var owner = nameOwner();
+        return owner && owner !== member ? owner.title : null;
+    }
+
     /** Loads a profile the way Discord does when you open it. Reading only. */
     function loadProfile(id) {
         var actions = lookup("UserActionCreators", function () { return metro.findByProps("fetchProfile", "getUser"); });
@@ -269,7 +291,9 @@
             }
             saveLook(next);
             var name = next.globalName || next.username || "That profile";
-            toast(name + (loaded.profile ? " copied. Only you see it." : " copied, but only the public parts could be loaded."));
+            var other = otherNames();
+            toast(name + (loaded.profile ? " copied. Only you see it." : " copied, but only the public parts could be loaded.")
+                + (other ? " " + other + " still sets your name." : ""));
             return true;
         }
         return Promise.resolve().then(function () {
@@ -286,7 +310,8 @@
     function resetProfile() {
         lastRequest += 1; // a copy that is still loading must not come back
         saveLook(null);
-        toast("Your own profile is back");
+        var other = otherNames();
+        toast("Your own profile is back" + (other ? ". " + other + " still sets your name." : ""));
     }
 
     // ------------------------------------------------------------------
@@ -310,6 +335,7 @@
     }
 
     function removePatches() {
+        unpatchMessageRows();
         unpatches.splice(0).reverse().forEach(function (unpatch) {
             try {
                 if (typeof unpatch === "function") unpatch();
@@ -339,20 +365,140 @@
         return Object.create(real, fields);
     }
 
+    // ------------------------------------------------------------------
+    // One name, one tag
+    //
+    // Custom Username and Profile Copier share a list of who is running. Both follow the same rules,
+    // so the order they load in does not matter:
+    // - Names: Custom Username decides while a name is typed there. Otherwise Profile Copier does.
+    // - "@username in chat": one plugin draws it, and it always shows the name you see for yourself.
+    // The idea and the format of the tag come from Cynosphere's Show Tag.
+
+    var TEAM = Symbol.for("kkaixzz.distra.names");
+    var messageRows = null;
+    var undoTagPatch = null;
+    /** Row message -> its name before any plugin added something to it. */
+    var cleanNames = new WeakMap();
+
+    function team() {
+        return Array.isArray(globalThis[TEAM]) ? globalThis[TEAM] : [];
+    }
+
+    function joinTeam() {
+        globalThis[TEAM] = team().filter(function (other) { return other.title !== member.title; })
+            .concat(member).sort(function (a, b) { return a.order - b.order; });
+    }
+
+    function leaveTeam() {
+        var rest = team().filter(function (other) { return other !== member; });
+        if (rest.length) globalThis[TEAM] = rest;
+        else delete globalThis[TEAM];
+    }
+
+    function firstInTeam(question) {
+        return team().find(function (other) {
+            try {
+                return !!other[question]();
+            } catch (e) {
+                return false;
+            }
+        }) || null;
+    }
+
+    /** The plugin that decides your names right now, or null when they are real. */
+    function nameOwner() { return firstInTeam("names"); }
+
+    function drawsTag() { return active && firstInTeam("tag") === member; }
+
+    function withTag(name, user, isReply) {
+        var username = user.username;
+        var number = user.discriminator;
+        if (isMe(user.id)) {
+            var owner = nameOwner();
+            var mine = owner && owner.names();
+            if (mine && mine.username) {
+                username = mine.username;
+                number = mine.discriminator || number;
+            }
+        }
+        if (!username) return name;
+        var plainName = isReply ? name.replace(/^@/, "") : name; // a reply that pings starts with @
+        if (!number || number === "0") {
+            return plainName.toLowerCase() === username.toLowerCase() ? name : name + " (@" + username + ")";
+        }
+        return name + (plainName === username ? "#" + number : " (" + username + "#" + number + ")");
+    }
+
+    /** True when Show Tag has already put the real username in this name. */
+    function hasShowTag(name, user) {
+        var full = user.username + "#" + user.discriminator;
+        return name.replace(/^@/, "") === "\u200b" + user.username
+            || [" (@" + user.username + ")", " (" + full + ")", full].some(function (end) { return name.slice(-end.length) === end; });
+    }
+
+    function tagMessage(message, user, isReply) {
+        if (!message || typeof message.username !== "string" || !message.username || !user) return;
+        if (user.bot && user.discriminator === "0000") return; // webhooks have no username
+        var name = message.username;
+        var clean = cleanNames.get(message);
+        if (clean !== undefined && clean !== name && hasShowTag(name, user)) name = clean;
+        message.username = withTag(name, user, isReply);
+    }
+
+    function repliedMessage(message) {
+        return message && message.referencedMessage && message.referencedMessage.message || null;
+    }
+
+    function drawTag(args, result) {
+        var row = args[0];
+        var message = result && result.message;
+        if (!drawsTag() || !message || !row || row.rowType !== 1 || !row.message) return undefined;
+        tagMessage(message, row.message.author, false);
+        var replied = repliedMessage(message);
+        if (replied && currentUser()) tagMessage(replied, userStore.getUser(replied.authorId), true);
+        return undefined;
+    }
+
+    function patchMessageRows() {
+        var RowManager = lookup("RowManager", function () { return metro.findByName("RowManager"); });
+        var rows = RowManager && RowManager.prototype;
+        var done = patch("instead", rows, "generate", function (args, original) {
+            var result = original.apply(this, args);
+            if (!drawsTag()) return result;
+            [result && result.message, repliedMessage(result && result.message)].forEach(function (message) {
+                if (message) cleanNames.set(message, message.username);
+            });
+            // Hooks that run after Discord's function run in the order they were added. Adding this one
+            // again puts it last, so it also sees what Show Tag did, whichever was loaded first.
+            if (undoTagPatch) undoTagPatch();
+            undoTagPatch = patcher.after("generate", rows, drawTag);
+            return result;
+        });
+        messageRows = done ? rows : null;
+    }
+
+    function unpatchMessageRows() {
+        if (undoTagPatch) undoTagPatch();
+        undoTagPatch = null;
+        messageRows = null;
+    }
+
     // Names ------------------------------------------------------------
 
     function renamed(user) {
         if (realNameDepth > 0 || !look || !user || typeof user !== "object" || !isMe(user.id)) return user;
+        var names = member.names();
+        if (!names || nameOwner() !== member) return user;
         var changes = {};
-        if (showing("username")) {
-            changes.username = look.username;
-            changes.discriminator = look.discriminator;
+        if (names.username) {
+            changes.username = names.username;
+            changes.discriminator = names.discriminator;
         }
-        if (showing("displayName")) {
-            changes.globalName = look.globalName || look.username;
-            changes.global_name = changes.globalName;
+        if (names.displayName) {
+            changes.globalName = names.displayName;
+            changes.global_name = names.displayName;
         }
-        return Object.keys(changes).length ? standIn(user, changes) : user;
+        return standIn(user, changes);
     }
 
     function patchName(parent, method) {
@@ -621,6 +767,7 @@
             return;
         }
         patchNames();
+        patchMessageRows();
         patchAvatars();
         // No guard on the edit pages: leave the profile page alone, so copied text can't be saved by accident.
         if (patchEditPages()) patchProfile();
@@ -654,12 +801,14 @@
         look = loadLook();
         applyPatches();
         active = true;
+        joinTeam();
         problems.forEach(function (problem) { log(problem); });
-        if (look) refresh();
+        if (look || member.tag()) refresh();
     }
 
     function onUnload() {
         active = false;
+        leaveTeam();
         lastRequest += 1;
         removePatches();
         refresh();
@@ -751,6 +900,7 @@
         }
 
         var name = look ? look.globalName || look.username || look.id : "";
+        var other = otherNames();
         var status = problems.map(function (problem, at) { return row("p" + at, "Problem", problem); });
         if (problems.length) status.push(row("retry", "Try again", "Looks for Discord's functions again", onRetry));
 
@@ -759,9 +909,10 @@
             hint("intro", "Open someone's profile, tap the three dots and choose \"" + MENU_COPY + "\". Only you see the copied look, on this device. Your real profile is never changed."),
             group("now", "Now", [
                 row("look", look ? "You look like " + name : "You look like yourself", look && look.username ? "@" + look.username : undefined),
+                other ? row("names", "Your name comes from " + other, "Clear the names there to use copied ones") : null,
                 row("reset", MENU_RESET, look ? "Removes the copied look everywhere" : "Nothing is copied", onReset),
                 row("reload", "Reload Discord", "If a screen still shows the old look", reloadDiscord)
-            ]),
+            ].filter(Boolean)),
             h(RN.View, { key: "id", style: { gap: 8 } },
                 title("label", "Copy with a user ID"),
                 h(RN.TextInput, {
@@ -787,6 +938,15 @@
                     redraw();
                 });
             })),
+            group("chat", "In chat", [
+                toggle("showTag", "Show @username", messageRows ? "Adds it after names above messages. Yours shows the username you see for yourself." : "Not available: Discord's message list was not found", store.showTag === true, function (value) {
+                    store.showTag = value;
+                    refresh();
+                    redraw();
+                })
+            ]),
+            hint("rules", "If you also use Custom Username: the names you type there always win. Copied names show only while both fields there are empty. "
+                + "Your messages get one tag, even if the switch is on in both plugins. While it is on, it also replaces the tag from Cynosphere's Show Tag."),
             hint("note", "Close and reopen your profile to see a change. While you edit your profile, you always see the real one.")
         );
     }

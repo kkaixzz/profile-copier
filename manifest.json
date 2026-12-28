@@ -1,12 +1,12 @@
 {
     "name": "Profile Copier",
-    "description": "Copies the look of any profile onto your own, on your device only. Choose what to copy and reset at any time.",
+    "description": "Copies the look of any profile onto your own, on your device only. Choose what to copy, show @username in chat, and reset at any time.",
     "authors": [
         {
             "name": "kkaixzz"
         }
     ],
-    "version": "1.0.0",
+    "version": "1.1.0",
     "main": "index.js",
-    "hash": "474d950e325b88dae1c7f28b5eee17a66ccfcfbf7da7287b610a3f0f47013211"
+    "hash": "2136af44891fae319c1cb1e6baef01581462bd353bbff61f1d3b9a4b1ce59ac4"
 }
